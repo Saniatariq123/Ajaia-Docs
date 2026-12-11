@@ -8,8 +8,6 @@ import { FileText, Mail, Lock } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
-  const supabase = createClient();
-
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,6 +35,8 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
+      const supabase = createClient();
+
       if (isLogin) {
         const { error } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
@@ -48,21 +48,19 @@ export default function LoginPage() {
         router.replace("/");
         router.refresh();
       } else {
-        const { data, error } = await supabase.auth.signUp({
+        const { error } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/auth/callback`,
+          },
         });
 
         if (error) throw error;
 
-        if (data.session) {
-          router.replace("/");
-          router.refresh();
-        } else {
-          setMessage(
-            "Registration successful. Check your email to confirm your account, then sign in."
-          );
-        }
+        setMessage(
+          "Registration successful! Please check your email and click the confirmation link to access your dashboard."
+        );
       }
     } catch (err) {
       setError(
