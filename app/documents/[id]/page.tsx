@@ -126,7 +126,8 @@ function DocumentEditorContent() {
         editorPermission = share.permission === "editor";
       }
 
-      if (cancelled) return;
+         if (cancelled) return;
+      if (!editor) return;
 
       setIsOwner(owner);
       setCanEdit(editorPermission);
