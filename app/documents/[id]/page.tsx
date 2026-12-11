@@ -73,6 +73,8 @@ function DocumentEditorContent() {
     let cancelled = false;
 
     async function loadDocument() {
+      if (!editor) return;
+
       const supabase = createClient();
 
       const {
@@ -126,7 +128,9 @@ function DocumentEditorContent() {
         editorPermission = share.permission === "editor";
       }
 
-         if (cancelled) return;
+      if (cancelled) return;
+
+      // Keep this check to satisfy TypeScript null checking
       if (!editor) return;
 
       setIsOwner(owner);
@@ -159,33 +163,38 @@ function DocumentEditorContent() {
     setError("");
     setMessage("");
 
-    const supabase = createClient();
+    try {
+      const supabase = createClient();
 
-    const { data: { user }, error: authError } =
-      await supabase.auth.getUser();
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
 
-    if (authError || !user) {
-      setError("Please sign in again.");
+      if (authError || !user) {
+        setError("Please sign in again.");
+        return;
+      }
+
+      const { error: saveError } = await supabase
+        .from("documents")
+        .update({
+          title: title.trim() || "Untitled document",
+          content: editor.getJSON(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id);
+
+      if (saveError) {
+        setError(saveError.message);
+      } else {
+        setMessage("Document saved successfully.");
+      }
+    } catch {
+      setError("Something went wrong while saving the document.");
+    } finally {
       setSaving(false);
-      return;
     }
-
-    const { error: saveError } = await supabase
-      .from("documents")
-      .update({
-        title: title.trim() || "Untitled document",
-        content: editor.getJSON(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", id);
-
-    if (saveError) {
-      setError(saveError.message);
-    } else {
-      setMessage("Document saved successfully.");
-    }
-
-    setSaving(false);
   }
 
   // SHARE DOCUMENT OR UPDATE EXISTING PERMISSION
@@ -236,7 +245,7 @@ function DocumentEditorContent() {
         return;
       }
 
-      // Insert new share or update the existing permission
+      // Insert new share or update existing permission
       const { error: shareError } = await supabase
         .from("document_shares")
         .upsert(
@@ -484,6 +493,7 @@ function DocumentEditorContent() {
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <div className="mb-5 flex items-center justify-between">
               <h2 className="text-xl font-bold">Share document</h2>
+
               <button
                 type="button"
                 onClick={() => setShowShare(false)}
