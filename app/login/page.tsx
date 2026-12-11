@@ -8,6 +8,7 @@ import { FileText, Mail, Lock } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
+
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -15,8 +16,11 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(
+    e: React.FormEvent<HTMLFormElement>
+  ) {
     e.preventDefault();
+
     setError("");
     setMessage("");
 
@@ -38,17 +42,41 @@ export default function LoginPage() {
       const supabase = createClient();
 
       if (isLogin) {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password,
-        });
+        // EXISTING USER LOGIN
+        const { data, error } =
+          await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
 
-        if (error) throw error;
+        if (error) {
+          if (error.message.toLowerCase().includes("email not confirmed")) {
+            throw new Error(
+              "Please confirm your email before signing in. Check your inbox."
+            );
+          }
+
+          if (
+            error.message.toLowerCase().includes("invalid login credentials")
+          ) {
+            throw new Error(
+              "Incorrect email or password. If you have not registered yet, please create an account."
+            );
+          }
+
+          throw error;
+        }
+
+        if (!data.session) {
+          throw new Error("Login failed. Please try again.");
+        }
 
         router.replace("/");
         router.refresh();
+
       } else {
-        const { error } = await supabase.auth.signUp({
+        // NEW USER REGISTRATION
+        const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
           options: {
@@ -56,15 +84,51 @@ export default function LoginPage() {
           },
         });
 
-        if (error) throw error;
+        if (error) {
+          const msg = error.message.toLowerCase();
+
+          if (
+            msg.includes("already registered") ||
+            msg.includes("already exists") ||
+            msg.includes("user already")
+          ) {
+            throw new Error(
+              "This email may already have an account. Please select Sign in instead."
+            );
+          }
+
+          if (
+            msg.includes("rate limit") ||
+            msg.includes("email rate limit")
+          ) {
+            throw new Error(
+              "Too many confirmation emails have been requested. Please wait before trying again."
+            );
+          }
+
+          throw error;
+        }
+
+        // If email confirmation is disabled, Supabase may
+        // immediately create a session.
+        if (data.session) {
+          router.replace("/");
+          router.refresh();
+          return;
+        }
+
+        // Account registered; ask the user to confirm once.
+        setIsLogin(true);
 
         setMessage(
-          "Registration successful! Please check your email and click the confirmation link to access your dashboard."
+          "Your account has been created! Please confirm your email using the link we sent you. After confirmation, return here and sign in with the same email and password. You will not need to register again."
         );
       }
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Something went wrong."
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again."
       );
     } finally {
       setLoading(false);
@@ -87,7 +151,7 @@ export default function LoginPage() {
           <p className="mt-2 text-sm text-slate-500">
             {isLogin
               ? "Welcome back! Sign in to your workspace."
-              : "Create an account to start collaborating."}
+              : "Create your account to start collaborating."}
           </p>
         </div>
 
@@ -126,6 +190,7 @@ export default function LoginPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
+
           <div>
             <label className="mb-2 block text-sm font-medium text-slate-700">
               Email address
@@ -133,9 +198,11 @@ export default function LoginPage() {
 
             <div className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 focus-within:border-indigo-500">
               <Mail size={18} className="text-slate-400" />
+
               <input
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
@@ -151,10 +218,14 @@ export default function LoginPage() {
 
             <div className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 focus-within:border-indigo-500">
               <Lock size={18} className="text-slate-400" />
+
               <input
                 type="password"
                 required
                 minLength={8}
+                autoComplete={
+                  isLogin ? "current-password" : "new-password"
+                }
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 8 characters"
@@ -164,13 +235,19 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+            <p
+              role="alert"
+              className="rounded-lg bg-red-50 p-3 text-sm text-red-600"
+            >
               {error}
             </p>
           )}
 
           {message && (
-            <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-700">
+            <p
+              role="status"
+              className="rounded-lg bg-green-50 p-3 text-sm text-green-700"
+            >
               {message}
             </p>
           )}
@@ -186,11 +263,13 @@ export default function LoginPage() {
                 ? "Sign in"
                 : "Create account"}
           </button>
+
         </form>
 
         <p className="mt-6 text-center text-xs text-slate-400">
           Secure document workspace powered by Supabase.
         </p>
+
       </div>
     </main>
   );
